@@ -1,7 +1,7 @@
 #!/bin/bash
 # Claude Code status line:
-# model effort | context + prompt cache | session and weekly limit | scratchpad
-# | project + working dir git:(branch|operation) changes | MR or PR + pipeline + merge blockers
+# model effort | context bar + prompt cache | session and weekly limit | scratchpad
+# | project + working dir git:(branch|operation) changes | MR or PR + CI status + merge blockers
 # It fits the width of the terminal: the least important part goes first, then the line breaks in two,
 # and only then go the other parts it can do without.
 
@@ -21,6 +21,8 @@ WIDTH_RESERVE=4
 DROP_BEFORE_BREAK=1
 # Hosts of a self-hosted GitLab without gitlab in the name, separated by spaces, for the links to branches and commits.
 GITLAB_HOSTS=""
+# The context bar: the character of a filled cell and of an empty one, which is dim. ━ and ━ draw a line.
+BAR_FULL="▮" BAR_EMPTY="▯"
 
 E=$'\033'
 RESET="$E[0m" BOLD="$E[1m" DIM="$E[2m" RED="$E[31m" GREEN="$E[32m" YELLOW="$E[33m" BLUE="$E[34m" MAGENTA="$E[35m" CYAN="$E[36m"
@@ -31,21 +33,29 @@ level_color() {
 	if (($1 < 50)); then printf '%s' "$GREEN"; elif (($1 < 80)); then printf '%s' "$YELLOW"; else printf '%s' "$RED"; fi
 }
 
+# A bar of ten cells for a percentage, the filled ones in the colour of its level, the rest dim: ▮▮▮▮▮▮▯▯▯▯ for 64 %.
+level_bar() {
+	local filled=$((($1 + 5) / 10)) i bar="" rest=""
+	((filled > 10)) && filled=10
+	for ((i = 0; i < 10; i++)); do
+		if ((i < filled)); then bar+=$BAR_FULL; else rest+=$BAR_EMPTY; fi
+	done
+	printf '%s' "$(level_color "$1")$bar$RESET$DIM$rest$RESET"
+}
+
 # A text that opens the address when clicked (OSC 8), the plain text when there is no address.
 link() {
 	if [[ -n $1 ]]; then printf '%s]8;;%s%s\\%s%s]8;;%s\\' "$E" "$1" "$E" "$2" "$E" "$E"; else printf '%s' "$2"; fi
 }
 
-# Time left as 2d 5h, 3h 28m or 28m, without a zero hour or minute: 2d, 3h. In days whenever the second argument
-# is set, 0d 5h on the last day.
+# Time left as 5d, 3h12m or 12m: whole days from a day on, otherwise hours and minutes without a zero minute: 3h.
 duration() {
 	local d=$(($1 / 86400)) h=$(($1 % 86400 / 3600)) m=$(($1 % 3600 / 60))
-	if ((d > 0)) || [[ -n $2 ]]; then
+	if ((d > 0)); then
 		printf '%dd' "$d"
-		((h > 0 || d == 0)) && printf ' %dh' "$h"
 	elif ((h > 0)); then
 		printf '%dh' "$h"
-		((m > 0)) && printf ' %dm' "$m"
+		((m > 0)) && printf '%dm' "$m"
 	else
 		printf '%dm' "$m"
 	fi
@@ -103,11 +113,11 @@ segment=${model:-Claude}
 [[ $fast == true ]] && segment+=" ${YELLOW}fast$RESET"
 add "$segment"
 
-# Context: green up to 50 %, yellow up to 80 %, then red.
+# Context window used, as a bar and the percentage without a label: green up to 50 %, yellow up to 80 %, then red.
 ctx_pct=${ctx_pct:-0}
-segment="Context: $(level_color "$ctx_pct")$ctx_pct%$RESET"
+segment="$(level_bar "$ctx_pct") $(level_color "$ctx_pct")$ctx_pct%$RESET"
 
-# Prompt cache, only when going cold would be expensive: a countdown shortly before it expires, then cold.
+# Prompt cache, only when going cold would be expensive: cache 4m shortly before it expires, then cache cold.
 # The clock decides rather than the warm flag, which can lag right at the moment of expiry.
 # How shortly depends on the lifetime of the cache, an hour when Claude Code does not say.
 if [[ $cache_expires =~ ^[0-9]+$ ]] && ((${cache_tokens%.*} >= CACHE_MIN_TOKENS)); then
@@ -125,20 +135,19 @@ if [[ $cache_expires =~ ^[0-9]+$ ]] && ((${cache_tokens%.*} >= CACHE_MIN_TOKENS)
 		if ((left <= warn)); then
 			ccolor=$YELLOW
 			((left * 3 < warn)) && ccolor=$RED
-			segment+=" ${ccolor}⧗ $(((left + 59) / 60))m$RESET"
+			segment+=" ${ccolor}cache $(((left + 59) / 60))m$RESET"
 		fi
 	else
-		segment+=" ${BLUE}⧗ cold$RESET"
+		segment+=" ${BLUE}cache cold$RESET"
 	fi
 fi
 add "$segment"
 
-# Usage limits, the session one and then the weekly one, each with the time left until the reset:
-# Usage: 12% 3h 28m 45% 2d. The weekly time is always in days, so it is not taken for the session one even alone.
-# The arrow means usage runs ahead of time. A limit at 80 % or more stays however narrow the terminal is.
-usage_shown=""
+# Usage limits, the 5-hour session one and the weekly one, each with the time left until the reset in brackets:
+# Session: 21% (3h12m) | Week: 7% (5d). The arrow after the percentage means usage runs ahead of time.
+# A limit at 80 % or more stays however narrow the terminal is.
 limit() {
-	local pct=$1 reset=$2 window=$3 rank=${4:-0} days=$5 left="" ahead="" text
+	local name=$1 pct=$2 reset=$3 window=$4 rank=${5:-0} left="" ahead=""
 	[[ -n $pct ]] || return 0
 	if [[ $reset =~ ^[0-9]+$ ]]; then
 		left=$((reset - now))
@@ -146,16 +155,10 @@ limit() {
 		((pct > (window - left) * 100 / window)) && ahead="↑"
 	fi
 	((pct >= 80)) && rank=0
-	text="$(level_color "$pct")$pct%$ahead$RESET${left:+ $(duration "$left" "$days")}"
-	if [[ -n $usage_shown ]]; then
-		add "$text" " " "$rank"
-	else
-		add "Usage: $text" "$SEP" "$rank"
-	fi
-	usage_shown=1
+	add "$name: $(level_color "$pct")$pct%$ahead$RESET${left:+ ($(duration "$left"))}" "$SEP" "$rank"
 }
-limit "$h5_pct" "$h5_reset" 18000
-limit "$d7_pct" "$d7_reset" 604800 2 days
+limit Session "$h5_pct" "$h5_reset" 18000
+limit Week "$d7_pct" "$d7_reset" 604800 2
 
 # Claude's scratchpad of this session: only when something is in it, clickable.
 if [[ -n $scratchpad && -d $scratchpad && -n $(ls -A "$scratchpad" 2>/dev/null) ]]; then
@@ -262,9 +265,9 @@ fi
 # Git the way the shell prompt shows it: git:(branch), the worktree name inside a linked worktree,
 # the short hash on a detached HEAD, the branch being rebased during a rebase. After a bar the operation
 # in progress, with its step where git keeps one: REBASE 3/7, AM 1/2, MERGE, CHERRY-PICK, REVERT, BISECT.
-# ✗ anything uncommitted, ⚠ files with conflicts, ↑ commits not pushed yet,
-# ↓ commits behind the default branch of origin (a fast-forward merge needs a rebase), ● stashes,
-# then lines added and removed against HEAD.
+# What is not committed goes first: ✗ anything uncommitted, ⚠ files with conflicts, lines added and removed
+# against HEAD. Then the commits: ↑ not pushed yet, ↓ behind the default branch of origin (a fast-forward merge
+# needs a rebase). Last ● stashes.
 # Clickable on GitHub and GitLab: git opens the repository (on any forge), the branch its page once it is pushed,
 # the hash the commit, ↓ the commits the branch does not have yet.
 name=""
@@ -374,19 +377,23 @@ if [[ -n $name ]]; then
 	segment+="${BLUE})"
 	[[ -n $changes ]] && segment+=" ${YELLOW}✗"
 	((conflicts > 0)) && segment+=" ${RED}⚠$conflicts"
-	((${unpushed:-0} > 0)) && segment+=" ${CYAN}↑$unpushed"
-	((${behind:-0} > 0)) && segment+=" ${CYAN}$(link "$behind_url" "↓$behind")"
-	((stashes > 0)) && segment+=" ${MAGENTA}●$stashes"
 	add "$segment$RESET" " "
 
 	stat=$(git_in diff HEAD --shortstat) diffstat=""
 	[[ $stat =~ ([0-9]+)\ insertion ]] && diffstat+="${GREEN}+${BASH_REMATCH[1]}$RESET"
 	[[ $stat =~ ([0-9]+)\ deletion ]] && diffstat+="${diffstat:+ }${RED}-${BASH_REMATCH[1]}$RESET"
 	[[ -n $diffstat ]] && add "$diffstat" " " 3
+
+	segment=""
+	((${unpushed:-0} > 0)) && segment+=" ${CYAN}↑$unpushed"
+	((${behind:-0} > 0)) && segment+=" ${CYAN}$(link "$behind_url" "↓$behind")"
+	((stashes > 0)) && segment+=" ${MAGENTA}●$stashes"
+	[[ -n $segment ]] && add "$BOLD${segment# }$RESET" " "
 fi
 
 # Pipeline and merge status of the MR or PR at the URL in GitLab terms, separated by \x1f: the pipeline status,
-# need_rebase when the branch must catch up with the target first, whether it has conflicts, whether its blocking
+# need_rebase when the branch must be rebased onto the target first (GitLab), behind when it is out of date
+# with the target (GitHub), whether it has conflicts, whether its blocking
 # threads are resolved and the address of the pipeline (both GitLab only). glab or gh runs in the background at most
 # once a minute, the line shows the cached result.
 review_status() {
@@ -409,7 +416,7 @@ review_status() {
 				elif any($checks[]; . == "running") then "running"
 				elif any($checks[]; . == "success") then "success"
 				else $checks[0] // "" end),
-				(if .mergeStateStatus == "BEHIND" then "need_rebase" else "" end),
+				(if .mergeStateStatus == "BEHIND" then "behind" else "" end),
 				.mergeable == "CONFLICTING",
 				""
 			]'
@@ -433,9 +440,9 @@ review_status() {
 	[[ -f $file ]] && printf '%s' "$(<"$file")"
 }
 
-# Open MR or PR of the branch, clickable, coloured by its review state, with the pipeline status
-# and what still blocks the merge: conflicts, a rebase, unresolved blocking threads.
-# The pipeline status opens the pipeline (the checks on GitHub), conflict the page that resolves them.
+# Open MR or PR of the branch, clickable, coloured by its review state, with the CI status (the pipeline on GitLab,
+# the checks on GitHub) and what still blocks the merge: conflicts, a rebase or an update, unresolved blocking threads.
+# CI opens the pipeline or the checks, conflicts the page that resolves them.
 if [[ -n $pr_number ]]; then
 	case $pr_state in
 		approved) pcolor=$GREEN ;;
@@ -461,10 +468,13 @@ if [[ -n $pr_number ]]; then
 			manual) icon=▶ icolor=$DIM ;;
 			*) icon="" ;;
 		esac
-		[[ -n $icon ]] && segment+=" $icolor$(link "$pipeline_url" "$icon")$RESET"
-		[[ $conflicting == true ]] && segment+=" ${RED}$(link "$pr_url/conflicts" conflict)$RESET"
-		[[ $merge_status == need_rebase ]] && segment+=" ${YELLOW}rebase$RESET"
-		[[ $resolved == false ]] && segment+=" ${YELLOW}threads$RESET"
+		[[ -n $icon ]] && segment+=" $(link "$pipeline_url" "CI $icolor$icon$RESET")"
+		blockers=""
+		[[ $conflicting == true ]] && blockers+=", ${RED}$(link "$pr_url/conflicts" conflicts)$RESET"
+		[[ $merge_status == need_rebase ]] && blockers+=", ${YELLOW}needs rebase$RESET"
+		[[ $merge_status == behind ]] && blockers+=", ${YELLOW}needs update$RESET"
+		[[ $resolved == false ]] && blockers+=", ${YELLOW}open threads$RESET"
+		[[ -n $blockers ]] && segment+=" ${blockers#, }"
 	fi
 	add "$segment"
 fi

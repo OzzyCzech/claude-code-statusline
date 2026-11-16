@@ -68,28 +68,28 @@ updates on Claude Code events, such as a new message.
 
 ## 🔍 What it shows
 
-| Part                               | Meaning                                                                                                                                                          |
-|------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `Opus 5.5 xhigh fast`              | Model, its effort level, `fast` when fast mode is on                                                                                                             |
-| `Context: 64%`                     | Context window used: green below 50 %, yellow below 80 %, then red                                                                                               |
-| `⧗ 4m` / `⧗ cold`                  | Prompt cache about to expire (last quarter of its TTL, 15 min of an hour, red in the last 5) or already cold, only when re-caching would cost 20k+ tokens        |
-| `Usage: 78%↑ 1h 20m`               | Usage limits; first the 5-hour one and the time to its reset, `↑` means usage runs ahead of the time elapsed in the window                                       |
-| `34% 3d 4h`                        | Then the weekly one, its time always in days (`0d 5h` on the last day), so it cannot pass for the 5-hour one                                                     |
-| `scratch`                          | Link to the scratchpad of the session, once Claude has put something in it                                                                                       |
-| `acme/webapp`                      | Project, the last two path components                                                                                                                            |
-| `acme/webapp/src`                  | Claude has moved into a subdirectory                                                                                                                             |
-| `acme/webapp → other/repo`         | Claude works outside the project; the git status that follows belongs to that directory                                                                          |
-| `git:(feature/login)`              | Branch, the worktree name in a worktree, the short hash on a detached HEAD                                                                                       |
-| `git:(feature/login\|REBASE 3/7)`  | Operation in progress with its step: `REBASE`, `AM`, `MERGE`, `CHERRY-PICK`, `REVERT`, `BISECT`                                                                  |
-| `✗`                                | Uncommitted changes                                                                                                                                              |
-| `⚠1`                               | Files with conflicts                                                                                                                                             |
-| `↑2`                               | Commits not on the branch `git push` updates (a fork too), or not on the default branch before the first push                                                    |
-| `↓3`                               | Commits on the default branch of `origin` the branch does not have yet, which a fast-forward merge needs                                                         |
-| `●1`                               | Stashes                                                                                                                                                          |
-| `+48 -12`                          | Lines added and removed against `HEAD`                                                                                                                           |
-| `!128` / `#42`                     | GitLab MR or GitHub PR of the branch: green when approved, red when changes are requested, dim as a draft                                                        |
-| `✓` `✗` `●` `⊘` `▶`                | Pipeline or checks: passed, failed, running, canceled or skipped, waiting for a manual job                                                                       |
-| `conflict` `rebase` `threads`      | What still blocks the merge: conflicts, the branch must catch up with the target, unresolved blocking threads (GitLab only)                                     |
+| Part                                                     | Meaning                                                                                                                                                                                                                                   |
+|----------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Opus 5.5 xhigh fast`                                    | Model, its effort level, `fast` when fast mode is on                                                                                                                                                                                      |
+| `▮▮▮▮▮▮▯▯▯▯ 64%`                                         | Context window used, as a bar and the percentage: green below 50 %, yellow below 80 %, then red                                                                                                                                           |
+| `cache 4m` / `cache cold`                                | Prompt cache about to expire (last quarter of its TTL, 15 min of an hour, red in the last 5) or already cold, only when re-caching would cost 20k+ tokens                                                                                 |
+| `Session: 78%↑ (1h20m)`                                  | The 5-hour session limit, as `/usage` calls it, and the time to its reset; `↑` means usage runs ahead of the time elapsed in the window. It belongs to the account, so claude.ai and every other Claude Code session count against it too |
+| `Week: 34% (3d)`                                         | The weekly limit across all models and the time to its reset, in whole days until the last day                                                                                                                                            |
+| `scratch`                                                | Link to the scratchpad of the session, once Claude has put something in it                                                                                                                                                                |
+| `acme/webapp`                                            | Project, the last two path components                                                                                                                                                                                                     |
+| `acme/webapp/src`                                        | Claude has moved into a subdirectory                                                                                                                                                                                                      |
+| `acme/webapp → other/repo`                               | Claude works outside the project; the git status that follows belongs to that directory                                                                                                                                                   |
+| `git:(feature/login)`                                    | Branch, the worktree name in a worktree, the short hash on a detached HEAD                                                                                                                                                                |
+| `git:(feature/login\|REBASE 3/7)`                        | Operation in progress with its step: `REBASE`, `AM`, `MERGE`, `CHERRY-PICK`, `REVERT`, `BISECT`                                                                                                                                           |
+| `✗`                                                      | Uncommitted changes                                                                                                                                                                                                                       |
+| `⚠1`                                                     | Files with conflicts                                                                                                                                                                                                                      |
+| `+48 -12`                                                | Lines added and removed against `HEAD`                                                                                                                                                                                                    |
+| `↑2`                                                     | Commits not on the branch `git push` updates (a fork too), or not on the default branch before the first push                                                                                                                             |
+| `↓3`                                                     | Commits on the default branch of `origin` the branch does not have yet, which a fast-forward merge needs                                                                                                                                  |
+| `●1`                                                     | Stashes                                                                                                                                                                                                                                   |
+| `!128` / `#42`                                           | GitLab MR or GitHub PR of the branch: green when approved, red when changes are requested, dim as a draft                                                                                                                                 |
+| `CI ✓` `✗` `●` `⊘` `▶`                                   | The pipeline on GitLab, the checks on GitHub: passed, failed, running, canceled or skipped, waiting for a manual job                                                                                                                      |
+| `conflicts` `needs rebase` `needs update` `open threads` | What still blocks the merge: conflicts, the branch must be rebased onto the target (GitLab) or updated with it (GitHub), unresolved blocking threads (GitLab only)                                                                        |
 
 ## 🔗 Links
 
@@ -104,8 +104,8 @@ In a terminal with OSC 8 hyperlinks, these parts open with Cmd+click on macOS, C
 | `b332a660`                            | The commit, on a detached HEAD                                                                |
 | `↓3`                                  | The commits on the default branch the branch does not have yet                                |
 | `!128` / `#42`                        | The MR or PR                                                                                  |
-| `✓` `✗` `●` `⊘` `▶`                   | The pipeline on GitLab, the checks on GitHub                                                  |
-| `conflict`                            | The page that resolves the conflicts                                                          |
+| `CI ✓`                                | The pipeline on GitLab, the checks on GitHub                                                  |
+| `conflicts`                           | The page that resolves the conflicts                                                          |
 
 The addresses come from the URLs of the git remotes, HTTPS or SSH, so they cost no network request. The repository
 opens on any forge. The branch, the commit and `↓` need GitHub or GitLab, recognised by `github` or `gitlab` in the
@@ -135,6 +135,8 @@ The constants at the top of the script:
 | `WIDTH_RESERVE`      | `4`     | Columns Claude Code takes beside the status line                         |
 | `DROP_BEFORE_BREAK`  | `1`     | How many of the least important parts go before the line breaks in two   |
 | `GITLAB_HOSTS`       | `""`    | Self-hosted GitLab hosts without gitlab in the name, space-separated     |
+| `BAR_FULL`           | `▮`     | A filled cell of the context bar                                         |
+| `BAR_EMPTY`          | `▯`     | An empty cell of the context bar, dim; `━` for both draws a line         |
 
 ## 🧩 How it works
 
