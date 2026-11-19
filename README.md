@@ -75,6 +75,8 @@ updates on Claude Code events, such as a new message.
 | `cache 4m` / `cache cold`                                | Prompt cache about to expire (last quarter of its TTL, 15 min of an hour, red in the last 5) or already cold, only when re-caching would cost 20k+ tokens                                                                                 |
 | `Session: 78%↑ (1h20m)`                                  | The 5-hour session limit, as `/usage` calls it, and the time to its reset; `↑` means usage runs ahead of the time elapsed in the window. It belongs to the account, so claude.ai and every other Claude Code session count against it too |
 | `Week: 34% (3d)`                                         | The weekly limit across all models and the time to its reset, in whole days until the last day                                                                                                                                            |
+| `$12.40`                                                 | What the session would cost at API prices, as Claude Code counts it, when there are no usage limits, with an API key for example                                                                                                          |
+| `Spend: 91% (2h)`                                        | The spend limit of a gateway that sets one, daily, weekly or monthly, and the time to its reset; `↑` as with the session limit, except for a monthly one                                                                                  |
 | `scratch`                                                | Link to the scratchpad of the session, once Claude has put something in it                                                                                                                                                                |
 | `acme/webapp`                                            | Project, the last two path components                                                                                                                                                                                                     |
 | `acme/webapp/src`                                        | Claude has moved into a subdirectory                                                                                                                                                                                                      |
@@ -109,9 +111,10 @@ In a terminal with OSC 8 hyperlinks, these parts open with Cmd+click on macOS, C
 
 The addresses come from the URLs of the git remotes, HTTPS or SSH, so they cost no network request. The repository
 opens on any forge. The branch, the commit and `↓` need GitHub or GitLab, recognised by `github` or `gitlab` in the
-host name; add a self-hosted GitLab with another name to `GITLAB_HOSTS`. The repository is the one on `origin`, or on
-the first remote with a web address when `origin` has none. A host alias from `~/.ssh/config` does not say which host
-it stands for: without a dot (`github-work`) it gives no link, with one (`github.com-work`) a link that leads nowhere.
+host name; add a self-hosted GitLab with another name to `STATUSLINE_GITLAB_HOSTS`. The repository is the one on
+`origin`, or on the first remote with a web address when `origin` has none. A host alias from `~/.ssh/config` does not
+say which host it stands for: without a dot (`github-work`) it gives no link, with one (`github.com-work`) a link that
+leads nowhere.
 
 ## 📐 Narrow terminals
 
@@ -120,23 +123,35 @@ When that is not enough, it breaks the line in two, with the project and git on 
 the weekly limit and the line counts, in this order, so a wider terminal never hides them while a narrower one shows
 them. A limit at 80 % or more always stays.
 
-`DROP_BEFORE_BREAK` sets how many of these parts go before the line breaks: `0` breaks it right away and keeps them
-all, `3` keeps one line for as long as it can.
+`STATUSLINE_DROP_BEFORE_BREAK` sets how many of these parts go before the line breaks: `0` breaks it right away and
+keeps them all, `3` keeps one line for as long as it can.
 
 ## ⚙️ Configuration
 
-The constants at the top of the script:
+Each setting is an environment variable. Set them in `env` of `~/.claude/settings.json`, where an update of the
+script does not overwrite them, and start Claude Code again:
 
-| Constant             | Default | Meaning                                                                  |
-|----------------------|---------|--------------------------------------------------------------------------|
-| `CACHE_MIN_TOKENS`   | `20000` | A cold cache that would re-cache fewer tokens than this stays hidden     |
-| `CACHE_WARN_PERCENT` | `25`    | The last part of the cache lifetime with the countdown, in percent       |
-| `REVIEW_TTL_SECONDS` | `60`    | How often glab or gh is asked about the MR or PR                         |
-| `WIDTH_RESERVE`      | `4`     | Columns Claude Code takes beside the status line                         |
-| `DROP_BEFORE_BREAK`  | `1`     | How many of the least important parts go before the line breaks in two   |
-| `GITLAB_HOSTS`       | `""`    | Self-hosted GitLab hosts without gitlab in the name, space-separated     |
-| `BAR_FULL`           | `▮`     | A filled cell of the context bar                                         |
-| `BAR_EMPTY`          | `▯`     | An empty cell of the context bar, dim; `━` for both draws a line         |
+```json
+{
+  "env": {
+    "STATUSLINE_DROP_BEFORE_BREAK": "3",
+    "STATUSLINE_GITLAB_HOSTS": "git.acme.com"
+  }
+}
+```
+
+A number that is not a whole number keeps the default.
+
+| Variable                        | Default | Meaning                                                                |
+|---------------------------------|---------|------------------------------------------------------------------------|
+| `STATUSLINE_CACHE_MIN_TOKENS`   | `20000` | A cold cache that would re-cache fewer tokens than this stays hidden   |
+| `STATUSLINE_CACHE_WARN_PERCENT` | `25`    | The last part of the cache lifetime with the countdown, in percent     |
+| `STATUSLINE_REVIEW_TTL_SECONDS` | `60`    | How often glab or gh is asked about the MR or PR                       |
+| `STATUSLINE_WIDTH_RESERVE`      | `4`     | Columns Claude Code takes beside the status line                       |
+| `STATUSLINE_DROP_BEFORE_BREAK`  | `1`     | How many of the least important parts go before the line breaks in two |
+| `STATUSLINE_GITLAB_HOSTS`       | `""`    | Self-hosted GitLab hosts without gitlab in the name, space-separated   |
+| `STATUSLINE_BAR_FULL`           | `▮`     | A filled cell of the context bar                                       |
+| `STATUSLINE_BAR_EMPTY`          | `▯`     | An empty cell of the context bar, dim; `━` for both draws a line       |
 
 ## 🧩 How it works
 

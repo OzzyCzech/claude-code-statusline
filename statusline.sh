@@ -1,28 +1,42 @@
 #!/bin/bash
 # Claude Code status line:
-# model effort | context bar + prompt cache | session and weekly limit | scratchpad
+# model effort | context bar + prompt cache | session and weekly limit, or cost and spend limit | scratchpad
 # | project + working dir git:(branch|operation) changes | MR or PR + CI status + merge blockers
 # It fits the width of the terminal: the least important part goes first, then the line breaks in two,
 # and only then go the other parts it can do without.
 
 input=$(cat)
 
+# A setting from the environment variable of its name with STATUSLINE_ in front, such as STATUSLINE_DROP_BEFORE_BREAK
+# in "env" of ~/.claude/settings.json, which an update of this script keeps. Otherwise the default, also when
+# the default is a whole number and the variable is not.
+setting() {
+	local name=STATUSLINE_$1
+	local value=${!name:-$2}
+	if [[ $2 =~ ^[0-9]+$ ]]; then
+		# In decimal, so that 08 is 8 rather than an invalid octal number.
+		[[ $value =~ ^[0-9]+$ ]] && value=$((10#$value)) || value=$2
+	fi
+	printf -v "$1" '%s' "$value"
+}
+
 # A cold cache that would re-cache fewer tokens than this is cheap, so its state stays hidden.
-CACHE_MIN_TOKENS=20000
+setting CACHE_MIN_TOKENS 20000
 # The countdown appears in this last part of the cache lifetime, in percent: the last 15 minutes of a 1-hour cache,
 # the last 75 seconds of a 5-minute one. It turns red in the last third of that.
-CACHE_WARN_PERCENT=25
+setting CACHE_WARN_PERCENT 25
 # How old the cached pipeline and merge status of an MR or PR may get before glab or gh is asked again.
-REVIEW_TTL_SECONDS=60
+setting REVIEW_TTL_SECONDS 60
 # Columns Claude Code takes beside the status line.
-WIDTH_RESERVE=4
+setting WIDTH_RESERVE 4
 # How many of the least important parts go before the line breaks in two: 1 the scratchpad,
 # 2 also the weekly limit, 3 also the line counts. 0 breaks the line before anything goes.
-DROP_BEFORE_BREAK=1
+setting DROP_BEFORE_BREAK 1
 # Hosts of a self-hosted GitLab without gitlab in the name, separated by spaces, for the links to branches and commits.
-GITLAB_HOSTS=""
+setting GITLAB_HOSTS ""
 # The context bar: the character of a filled cell and of an empty one, which is dim. ━ and ━ draw a line.
-BAR_FULL="▮" BAR_EMPTY="▯"
+setting BAR_FULL "▮"
+setting BAR_EMPTY "▯"
 
 E=$'\033'
 RESET="$E[0m" BOLD="$E[1m" DIM="$E[2m" RED="$E[31m" GREEN="$E[32m" YELLOW="$E[33m" BLUE="$E[34m" MAGENTA="$E[35m" CYAN="$E[36m"
@@ -67,7 +81,7 @@ mtime() {
 	stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0
 }
 
-IFS=$'\x1f' read -r model effort fast ctx_pct cache_warm cache_expires cache_ttl cache_tokens project cwd scratchpad worktree worktree_path h5_pct h5_reset d7_pct d7_reset pr_number pr_url pr_state pr_kind <<<"$(jq -r '
+IFS=$'\x1f' read -r model effort fast ctx_pct cache_warm cache_expires cache_ttl cache_tokens project cwd scratchpad worktree worktree_path h5_pct h5_reset d7_pct d7_reset pr_number pr_url pr_state pr_kind cost_cents spend_pct spend_reset spend_period <<<"$(jq -r '
 	def limit: [
 		(if .used_percentage == null then "" else .used_percentage | floor end),
 		(.resets_at // "" | if type == "number" then floor else . end)
@@ -94,7 +108,10 @@ IFS=$'\x1f' read -r model effort fast ctx_pct cache_warm cache_expires cache_ttl
 		(.pr.number // ""),
 		(.pr.url // ""),
 		(.pr.review_state // ""),
-		(.pr.kind // "")
+		(.pr.kind // ""),
+		(.cost.total_cost_usd // 0 | if type == "number" then . * 100 + 0.5 | floor else 0 end),
+		((.rate_limits.spend_limit // {}) | limit)[],
+		(.rate_limits.spend_limit.period // "")
 	] | map(tostring | gsub("[[:cntrl:]]"; " ")) | join("\u001f")
 ' <<<"$input" 2>/dev/null)"
 
@@ -152,13 +169,26 @@ limit() {
 	if [[ $reset =~ ^[0-9]+$ ]]; then
 		left=$((reset - now))
 		((left < 0)) && left=0
-		((pct > (window - left) * 100 / window)) && ahead="↑"
+		((window > 0)) && ((pct > (window - left) * 100 / window)) && ahead="↑"
 	fi
 	((pct >= 80)) && rank=0
 	add "$name: $(level_color "$pct")$pct%$ahead$RESET${left:+ ($(duration "$left"))}" "$SEP" "$rank"
 }
 limit Session "$h5_pct" "$h5_reset" 18000
 limit Week "$d7_pct" "$d7_reset" 604800 2
+
+# Without those limits, as with an API key, what the session would cost at API prices as Claude Code counts it: $12.40.
+if [[ -z $h5_pct && -z $d7_pct ]] && ((${cost_cents:-0} > 0)); then
+	add "\$$((cost_cents / 100)).$(printf '%02d' $((cost_cents % 100)))"
+fi
+
+# The spend limit of a gateway that has one, daily, weekly or monthly. A month has no arrow, its length varies.
+case $spend_period in
+	daily) window=86400 ;;
+	weekly) window=604800 ;;
+	*) window=0 ;;
+esac
+limit Spend "$spend_pct" "$spend_reset" "$window"
 
 # Claude's scratchpad of this session: only when something is in it, clickable.
 if [[ -n $scratchpad && -d $scratchpad && -n $(ls -A "$scratchpad" 2>/dev/null) ]]; then
