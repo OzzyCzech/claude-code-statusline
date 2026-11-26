@@ -34,9 +34,9 @@ setting WIDTH_RESERVE 4
 setting DROP_BEFORE_BREAK 1
 # Hosts of a self-hosted GitLab without gitlab in the name, separated by spaces, for the links to branches and commits.
 setting GITLAB_HOSTS ""
-# The context bar: the character of a filled cell and of an empty one, which is dim. ━ and ━ draw a line.
-setting BAR_FULL "▮"
-setting BAR_EMPTY "▯"
+# The context bar: the character of a filled cell and of an empty one, which is dim. ▮ and ▯ draw separate cells.
+setting BAR_FULL "━"
+setting BAR_EMPTY "━"
 
 E=$'\033'
 RESET="$E[0m" BOLD="$E[1m" DIM="$E[2m" RED="$E[31m" GREEN="$E[32m" YELLOW="$E[33m" BLUE="$E[34m" MAGENTA="$E[35m" CYAN="$E[36m"
@@ -47,7 +47,7 @@ level_color() {
 	if (($1 < 50)); then printf '%s' "$GREEN"; elif (($1 < 80)); then printf '%s' "$YELLOW"; else printf '%s' "$RED"; fi
 }
 
-# A bar of ten cells for a percentage, the filled ones in the colour of its level, the rest dim: ▮▮▮▮▮▮▯▯▯▯ for 64 %.
+# A bar of ten cells for a percentage, the filled ones in the colour of its level, the rest dim: 64 % fills six.
 level_bar() {
 	local filled=$((($1 + 5) / 10)) i bar="" rest=""
 	((filled > 10)) && filled=10

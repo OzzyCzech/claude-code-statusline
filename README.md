@@ -71,7 +71,7 @@ updates on Claude Code events, such as a new message.
 | Part                                                     | Meaning                                                                                                                                                                                                                                   |
 |----------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `Opus 5.5 xhigh fast`                                    | Model, its effort level, `fast` when fast mode is on                                                                                                                                                                                      |
-| `▮▮▮▮▮▮▯▯▯▯ 64%`                                         | Context window used, as a bar and the percentage: green below 50 %, yellow below 80 %, then red                                                                                                                                           |
+| `━━━━━━━━━━ 64%`                                         | Context window used, as a bar and the percentage: green below 50 %, yellow below 80 %, then red                                                                                                                                           |
 | `cache 4m` / `cache cold`                                | Prompt cache about to expire (last quarter of its TTL, 15 min of an hour, red in the last 5) or already cold, only when re-caching would cost 20k+ tokens                                                                                 |
 | `Session: 78%↑ (1h20m)`                                  | The 5-hour session limit, as `/usage` calls it, and the time to its reset; `↑` means usage runs ahead of the time elapsed in the window. It belongs to the account, so claude.ai and every other Claude Code session count against it too |
 | `Week: 34% (3d)`                                         | The weekly limit across all models and the time to its reset, in whole days until the last day                                                                                                                                            |
@@ -150,8 +150,8 @@ A number that is not a whole number keeps the default.
 | `STATUSLINE_WIDTH_RESERVE`      | `4`     | Columns Claude Code takes beside the status line                       |
 | `STATUSLINE_DROP_BEFORE_BREAK`  | `1`     | How many of the least important parts go before the line breaks in two |
 | `STATUSLINE_GITLAB_HOSTS`       | `""`    | Self-hosted GitLab hosts without gitlab in the name, space-separated   |
-| `STATUSLINE_BAR_FULL`           | `▮`     | A filled cell of the context bar                                       |
-| `STATUSLINE_BAR_EMPTY`          | `▯`     | An empty cell of the context bar, dim; `━` for both draws a line       |
+| `STATUSLINE_BAR_FULL`           | `━`     | A filled cell of the context bar                                       |
+| `STATUSLINE_BAR_EMPTY`          | `━`     | An empty cell of the context bar, dim; `▮` and `▯` draw separate cells |
 
 ## 🧩 How it works
 
