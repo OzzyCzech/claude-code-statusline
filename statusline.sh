@@ -3,7 +3,7 @@
 # model effort | context bar + prompt cache | session and weekly limit, or cost and spend limit | scratchpad
 # | project + working dir git:(branch|operation) changes | MR or PR + CI status + merge blockers
 # It fits the width of the terminal: the least important part goes first, then the line breaks in two,
-# and only then go the other parts it can do without.
+# and only then go the other parts it can do without. Narrower still, as on a phone, the parts get short.
 
 input=$(cat)
 
@@ -115,24 +115,29 @@ IFS=$'\x1f' read -r model effort fast ctx_pct cache_warm cache_expires cache_ttl
 	] | map(tostring | gsub("[[:cntrl:]]"; " ")) | join("\u001f")
 ' <<<"$input" 2>/dev/null)"
 
-# The parts of the line, each with the separator before it and the rank in which it goes when the line is too wide
-# (0 stays). break_at is the part the second line starts with when dropping parts is not enough.
-parts=() joins=() ranks=() break_at=""
+# The parts of the line, each with the separator before it, the rank in which it goes when the line is too wide
+# (0 stays) and its short form for a terminal as narrow as a phone: empty leaves the part out there, none given
+# keeps the part as it is. break_at is the part the second line starts with when dropping parts is not enough.
+parts=() joins=() ranks=() shorts=() break_at=""
 add() {
 	parts+=("$1")
 	joins+=("${2-$SEP}")
 	ranks+=("${3:-0}")
+	shorts+=("${4-$1}")
 }
 
-# Model with its effort level, fast mode spelled out.
+# Model with its effort level, fast mode spelled out. Left out on a phone.
 segment=${model:-Claude}
 [[ -n $effort ]] && segment+=" $DIM$effort$RESET"
 [[ $fast == true ]] && segment+=" ${YELLOW}fast$RESET"
-add "$segment"
+add "$segment" "$SEP" 0 ""
 
 # Context window used, as a bar and the percentage without a label: green up to 50 %, yellow up to 80 %, then red.
+# On a phone C:64% without the bar.
 ctx_pct=${ctx_pct:-0}
 segment="$(level_bar "$ctx_pct") $(level_color "$ctx_pct")$ctx_pct%$RESET"
+short="C:$(level_color "$ctx_pct")$ctx_pct%$RESET"
+cache=""
 
 # Prompt cache, only when going cold would be expensive: cache 4m shortly before it expires, then cache cold.
 # The clock decides rather than the warm flag, which can lag right at the moment of expiry.
@@ -152,19 +157,19 @@ if [[ $cache_expires =~ ^[0-9]+$ ]] && ((${cache_tokens%.*} >= CACHE_MIN_TOKENS)
 		if ((left <= warn)); then
 			ccolor=$YELLOW
 			((left * 3 < warn)) && ccolor=$RED
-			segment+=" ${ccolor}cache $(((left + 59) / 60))m$RESET"
+			cache=" ${ccolor}cache $(((left + 59) / 60))m$RESET"
 		fi
 	else
-		segment+=" ${BLUE}cache cold$RESET"
+		cache=" ${BLUE}cache cold$RESET"
 	fi
 fi
-add "$segment"
+add "$segment$cache" "$SEP" 0 "$short$cache"
 
 # Usage limits, the 5-hour session one and the weekly one, each with the time left until the reset in brackets:
 # Session: 21% (3h12m) | Week: 7% (5d). The arrow after the percentage means usage runs ahead of time.
-# A limit at 80 % or more stays however narrow the terminal is.
+# A limit at 80 % or more stays however narrow the terminal is. On a phone a letter and the percentage: S:21% W:7%.
 limit() {
-	local name=$1 pct=$2 reset=$3 window=$4 rank=${5:-0} left="" ahead=""
+	local name=$1 letter=$2 pct=$3 reset=$4 window=$5 rank=${6:-0} left="" ahead=""
 	[[ -n $pct ]] || return 0
 	if [[ $reset =~ ^[0-9]+$ ]]; then
 		left=$((reset - now))
@@ -172,10 +177,11 @@ limit() {
 		((window > 0)) && ((pct > (window - left) * 100 / window)) && ahead="↑"
 	fi
 	((pct >= 80)) && rank=0
-	add "$name: $(level_color "$pct")$pct%$ahead$RESET${left:+ ($(duration "$left"))}" "$SEP" "$rank"
+	add "$name: $(level_color "$pct")$pct%$ahead$RESET${left:+ ($(duration "$left"))}" "$SEP" "$rank" \
+		"$letter:$(level_color "$pct")$pct%$ahead$RESET"
 }
-limit Session "$h5_pct" "$h5_reset" 18000
-limit Week "$d7_pct" "$d7_reset" 604800 2
+limit Session S "$h5_pct" "$h5_reset" 18000
+limit Week W "$d7_pct" "$d7_reset" 604800 2
 
 # Without those limits, as with an API key, what the session would cost at API prices as Claude Code counts it: $12.40.
 if [[ -z $h5_pct && -z $d7_pct ]] && ((${cost_cents:-0} > 0)); then
@@ -188,11 +194,11 @@ case $spend_period in
 	weekly) window=604800 ;;
 	*) window=0 ;;
 esac
-limit Spend "$spend_pct" "$spend_reset" "$window"
+limit Spend Spend "$spend_pct" "$spend_reset" "$window"
 
-# Claude's scratchpad of this session: only when something is in it, clickable.
+# Claude's scratchpad of this session: only when something is in it, clickable. Left out on a phone.
 if [[ -n $scratchpad && -d $scratchpad && -n $(ls -A "$scratchpad" 2>/dev/null) ]]; then
-	add "$DIM$(link "file://$scratchpad" scratch)$RESET" "$SEP" 1
+	add "$DIM$(link "file://$scratchpad" scratch)$RESET" "$SEP" 1 ""
 fi
 
 # Git in the working directory, with messages in English whatever the locale.
@@ -273,10 +279,12 @@ branch_page() {
 # Project: the last two path components, clickable, bold cyan like the directory in the shell prompt.
 # When Claude has moved elsewhere, the working directory follows, since the git status after it is its own:
 # a subdirectory as a path relative to the project (or to the worktree of the session), a directory outside after an arrow.
+# On a phone the project and a directory outside by their names only.
 break_at=${#parts[@]}
 outside=""
 if [[ -n $project ]]; then
 	segment="${BOLD}${CYAN}$(link "file://$project" "$(short_path "$project")")$RESET"
+	short="${BOLD}${CYAN}$(link "file://$project" "${project##*/}")$RESET"
 	root=$project
 	[[ -n $worktree_path && ($cwd == "$worktree_path" || $cwd == "$worktree_path"/*) ]] && root=$worktree_path
 	if [[ -n $cwd && $cwd != "$root" ]]; then
@@ -284,12 +292,15 @@ if [[ -n $project ]]; then
 			sub=${cwd#"$root"/}
 			((${#sub} > 32)) && sub="…/${cwd##*/}"
 			segment+="${CYAN}$(link "file://$cwd" "/$sub")$RESET"
+			short+="${CYAN}$(link "file://$cwd" "/$sub")$RESET"
 		else
 			outside=1
 			segment+=" ${YELLOW}→$RESET ${BOLD}${CYAN}$(link "file://$cwd" "$(short_path "$cwd")")$RESET"
+			short+=" ${YELLOW}→$RESET ${BOLD}${CYAN}$(link "file://$cwd" "${cwd##*/}")$RESET"
 		fi
 	fi
-	add "$segment"
+	[[ $project == / ]] && short=$segment
+	add "$segment" "$SEP" 0 "$short"
 fi
 
 # Git the way the shell prompt shows it: git:(branch), the worktree name inside a linked worktree,
@@ -412,7 +423,7 @@ if [[ -n $name ]]; then
 	stat=$(git_in diff HEAD --shortstat) diffstat=""
 	[[ $stat =~ ([0-9]+)\ insertion ]] && diffstat+="${GREEN}+${BASH_REMATCH[1]}$RESET"
 	[[ $stat =~ ([0-9]+)\ deletion ]] && diffstat+="${diffstat:+ }${RED}-${BASH_REMATCH[1]}$RESET"
-	[[ -n $diffstat ]] && add "$diffstat" " " 3
+	[[ -n $diffstat ]] && add "$diffstat" " " 3 ""
 
 	segment=""
 	((${unpushed:-0} > 0)) && segment+=" ${CYAN}↑$unpushed"
@@ -524,18 +535,31 @@ fits() {
 	((REPLY <= width))
 }
 
-# The parts from $1 up to $2 joined into REPLY, without those of rank 1 to $3.
+# The parts from $1 up to $2 joined into REPLY, without those of rank 1 to $3. With $4, a part that would make
+# the line too wide starts a new one, without the separator before it. With $5, the short forms of the parts,
+# those of the first line separated by a space.
 render() {
-	local i line=""
+	local i part join line="" lines=""
 	for ((i = $1; i < $2; i++)); do
 		((ranks[i] > 0 && ranks[i] <= $3)) && continue
-		line+="${line:+${joins[i]}}${parts[i]}"
+		part=${parts[i]} join=${joins[i]}
+		if [[ -n $5 ]]; then
+			part=${shorts[i]}
+			[[ -n $part ]] || continue
+			((i < break_at)) && join=" "
+		fi
+		if [[ -n $4 && -n $line ]] && ! fits "$line$join$part"; then
+			lines+=$line$'\n'
+			line=""
+		fi
+		line+="${line:+$join}$part"
 	done
-	REPLY=$line
+	REPLY=$lines$line
 }
 
 # One line with as few parts dropped as it takes, up to rank DROP_BEFORE_BREAK, otherwise two lines the same way
-# up to the last rank, the second from the project on.
+# up to the last rank, the second from the project on. When even that is too wide, each line wraps between its parts,
+# and when it is the first line, as on a phone, both get short: C:64% S:78%↑ W:34% and the project by its name.
 width=0
 [[ $COLUMNS =~ ^[0-9]+$ ]] && ((COLUMNS > 20)) && width=$((COLUMNS - WIDTH_RESERVE))
 count=${#parts[@]}
@@ -549,8 +573,19 @@ for drop in 0 1 2 3; do
 	first=$REPLY
 	render "$break_at" "$count" "$drop"
 	second=$REPLY
-	if { fits "$first" && fits "$second"; } || ((drop == 3)); then
+	if fits "$first" && fits "$second"; then
 		printf '%s%s%s' "$first" "${first:+${second:+$'\n'}}" "$second"
 		exit 0
 	fi
 done
+render 0 "$break_at" 3
+first=$REPLY
+render "$break_at" "$count" 3 wrap
+second=$REPLY
+if ! fits "$first"; then
+	render 0 "$break_at" 0 wrap short
+	first=$REPLY
+	render "$break_at" "$count" 0 wrap short
+	second=$REPLY
+fi
+printf '%s%s%s' "$first" "${first:+${second:+$'\n'}}" "$second"

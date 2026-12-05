@@ -121,7 +121,18 @@ leads nowhere.
 The script reads the terminal width Claude Code passes in `COLUMNS` and fits the line into it. First it drops `scratch`.
 When that is not enough, it breaks the line in two, with the project and git on the second line, and only then drops
 the weekly limit and the line counts, in this order, so a wider terminal never hides them while a narrower one shows
-them. A limit at 80 % or more always stays.
+them, until the line turns short. A limit at 80 % or more always stays.
+
+On a terminal narrower still, such as on a phone, the line turns short: the context, the session limit and the
+weekly limit as a letter and the percentage, then the project by its name and git. The model, the times to the
+resets, the line counts and `scratch` go; a cache about to expire, the cost and the spend limit stay. A part that
+does not fit beside the one before it goes on the next line, also in a wide terminal when a long branch with its MR
+or PR does not fit on the second line.
+
+```text
+C:64% S:78%↑ W:34%
+webapp git:(feature/login) ✗
+```
 
 `STATUSLINE_DROP_BEFORE_BREAK` sets how many of these parts go before the line breaks: `0` breaks it right away and
 keeps them all, `3` keeps one line for as long as it can.
