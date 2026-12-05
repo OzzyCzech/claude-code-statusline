@@ -116,25 +116,29 @@ IFS=$'\x1f' read -r model effort fast ctx_pct cache_warm cache_expires cache_ttl
 ' <<<"$input" 2>/dev/null)"
 
 # The parts of the line, each with the separator before it, the rank in which it goes when the line is too wide
-# (0 stays) and its short form for a terminal as narrow as a phone: empty leaves the part out there, none given
-# keeps the part as it is. break_at is the part the second line starts with when dropping parts is not enough.
-parts=() joins=() ranks=() shorts=() break_at=""
+# (0 stays), its short form for a terminal as narrow as a phone, and a tiny one with the rank in which it takes
+# the place of the short one there (0 never). An empty form leaves the part out, none given keeps the one before.
+# break_at is the part the second line starts with when dropping parts is not enough.
+parts=() joins=() ranks=() shorts=() tinies=() tiny_ranks=() break_at=""
 add() {
 	parts+=("$1")
 	joins+=("${2-$SEP}")
 	ranks+=("${3:-0}")
 	shorts+=("${4-$1}")
+	tinies+=("${5-${4-$1}}")
+	tiny_ranks+=("${6:-0}")
 }
 
-# Model with its effort level, fast mode spelled out. Left out on a phone.
+# Model with its effort level, fast mode spelled out.
 segment=${model:-Claude}
 [[ -n $effort ]] && segment+=" $DIM$effort$RESET"
 [[ $fast == true ]] && segment+=" ${YELLOW}fast$RESET"
-add "$segment" "$SEP" 0 ""
+add "$segment"
 
 # Context window used, as a bar and the percentage without a label: green up to 50 %, yellow up to 80 %, then red.
 # On a phone C:64% without the bar.
 ctx_pct=${ctx_pct:-0}
+numbers_at=${#parts[@]}
 segment="$(level_bar "$ctx_pct") $(level_color "$ctx_pct")$ctx_pct%$RESET"
 short="C:$(level_color "$ctx_pct")$ctx_pct%$RESET"
 cache=""
@@ -167,9 +171,10 @@ add "$segment$cache" "$SEP" 0 "$short$cache"
 
 # Usage limits, the 5-hour session one and the weekly one, each with the time left until the reset in brackets:
 # Session: 21% (3h12m) | Week: 7% (5d). The arrow after the percentage means usage runs ahead of time.
-# A limit at 80 % or more stays however narrow the terminal is. On a phone a letter and the percentage: S:21% W:7%.
+# A limit at 80 % or more stays however narrow the terminal is. On a phone with a letter, S:21% (3h12m),
+# and without the time when it does not fit, the weekly one first.
 limit() {
-	local name=$1 letter=$2 pct=$3 reset=$4 window=$5 rank=${6:-0} left="" ahead=""
+	local name=$1 letter=$2 pct=$3 reset=$4 window=$5 rank=${6:-0} tiny_rank=${7:-0} left="" ahead="" value reset_in=""
 	[[ -n $pct ]] || return 0
 	if [[ $reset =~ ^[0-9]+$ ]]; then
 		left=$((reset - now))
@@ -177,11 +182,12 @@ limit() {
 		((window > 0)) && ((pct > (window - left) * 100 / window)) && ahead="↑"
 	fi
 	((pct >= 80)) && rank=0
-	add "$name: $(level_color "$pct")$pct%$ahead$RESET${left:+ ($(duration "$left"))}" "$SEP" "$rank" \
-		"$letter:$(level_color "$pct")$pct%$ahead$RESET"
+	value="$(level_color "$pct")$pct%$ahead$RESET"
+	[[ -n $left ]] && reset_in=" ($(duration "$left"))"
+	add "$name: $value$reset_in" "$SEP" "$rank" "$letter:$value$reset_in" "$letter:$value" "$tiny_rank"
 }
-limit Session S "$h5_pct" "$h5_reset" 18000
-limit Week W "$d7_pct" "$d7_reset" 604800 2
+limit Session S "$h5_pct" "$h5_reset" 18000 0 2
+limit Week W "$d7_pct" "$d7_reset" 604800 2 1
 
 # Without those limits, as with an API key, what the session would cost at API prices as Claude Code counts it: $12.40.
 if [[ -z $h5_pct && -z $d7_pct ]] && ((${cost_cents:-0} > 0)); then
@@ -194,7 +200,7 @@ case $spend_period in
 	weekly) window=604800 ;;
 	*) window=0 ;;
 esac
-limit Spend Spend "$spend_pct" "$spend_reset" "$window"
+limit Spend Spend "$spend_pct" "$spend_reset" "$window" 0 2
 
 # Claude's scratchpad of this session: only when something is in it, clickable. Left out on a phone.
 if [[ -n $scratchpad && -d $scratchpad && -n $(ls -A "$scratchpad" 2>/dev/null) ]]; then
@@ -423,7 +429,7 @@ if [[ -n $name ]]; then
 	stat=$(git_in diff HEAD --shortstat) diffstat=""
 	[[ $stat =~ ([0-9]+)\ insertion ]] && diffstat+="${GREEN}+${BASH_REMATCH[1]}$RESET"
 	[[ $stat =~ ([0-9]+)\ deletion ]] && diffstat+="${diffstat:+ }${RED}-${BASH_REMATCH[1]}$RESET"
-	[[ -n $diffstat ]] && add "$diffstat" " " 3 ""
+	[[ -n $diffstat ]] && add "$diffstat" " " 3 "$diffstat" "" 1
 
 	segment=""
 	((${unpushed:-0} > 0)) && segment+=" ${CYAN}↑$unpushed"
@@ -536,8 +542,8 @@ fits() {
 }
 
 # The parts from $1 up to $2 joined into REPLY, without those of rank 1 to $3. With $4, a part that would make
-# the line too wide starts a new one, without the separator before it. With $5, the short forms of the parts,
-# those of the first line separated by a space.
+# the line too wide starts a new one, without the separator before it. With $5, the short forms of the parts
+# for a phone, with the tiny ones of tiny rank 1 to $5, the numbers after the model separated by a space.
 render() {
 	local i part join line="" lines=""
 	for ((i = $1; i < $2; i++)); do
@@ -545,8 +551,9 @@ render() {
 		part=${parts[i]} join=${joins[i]}
 		if [[ -n $5 ]]; then
 			part=${shorts[i]}
+			((tiny_ranks[i] > 0 && tiny_ranks[i] <= $5)) && part=${tinies[i]}
 			[[ -n $part ]] || continue
-			((i < break_at)) && join=" "
+			((i > numbers_at && i < break_at)) && join=" "
 		fi
 		if [[ -n $4 && -n $line ]] && ! fits "$line$join$part"; then
 			lines+=$line$'\n'
@@ -557,9 +564,22 @@ render() {
 	REPLY=$lines$line
 }
 
+# The parts from $1 up to $2 in their short forms into REPLY, with as few tiny ones as it takes to fit,
+# and wrapping between the parts when even the tiny ones do not.
+render_short() {
+	local level line
+	for level in 0 1 2; do
+		render "$1" "$2" 0 "" "$level"
+		line=$REPLY
+		fits "$line" && REPLY=$line && return
+	done
+	render "$1" "$2" 0 wrap 2
+}
+
 # One line with as few parts dropped as it takes, up to rank DROP_BEFORE_BREAK, otherwise two lines the same way
 # up to the last rank, the second from the project on. When even that is too wide, each line wraps between its parts,
-# and when it is the first line, as on a phone, both get short: C:64% S:78%↑ W:34% and the project by its name.
+# and when it is the first line, as on a phone, both get short: Opus 5.5 xhigh | C:64% S:78%↑ (1h20m) W:34%
+# and the project by its name, with as much as fits.
 width=0
 [[ $COLUMNS =~ ^[0-9]+$ ]] && ((COLUMNS > 20)) && width=$((COLUMNS - WIDTH_RESERVE))
 count=${#parts[@]}
@@ -583,9 +603,9 @@ first=$REPLY
 render "$break_at" "$count" 3 wrap
 second=$REPLY
 if ! fits "$first"; then
-	render 0 "$break_at" 0 wrap short
+	render_short 0 "$break_at"
 	first=$REPLY
-	render "$break_at" "$count" 0 wrap short
+	render_short "$break_at" "$count"
 	second=$REPLY
 fi
 printf '%s%s%s' "$first" "${first:+${second:+$'\n'}}" "$second"
